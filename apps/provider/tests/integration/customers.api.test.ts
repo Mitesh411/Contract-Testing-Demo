@@ -63,6 +63,33 @@ describe('POST /customers', () => {
   });
 });
 
+describe('text that a database cannot store', () => {
+  it('still accepts emoji, accents and line breaks', async () => {
+    const text = { firstName: 'Zoë 😀', address: '1 High Street\nFlat 2' };
+    expect(await createCustomer(text)).toMatchObject(text);
+  });
+
+  it('names the field', async () => {
+    const response = await request(app)
+      .post(URL)
+      .send(customerRequest({ city: 'a\u0000b' }));
+    expect(response.body.error.details).toEqual([
+      { field: 'city', message: 'contains characters that cannot be stored' },
+    ]);
+  });
+
+  it.each(['a\u0000b', 'a\ud800b'])('returns 422 for %j in a body', async (firstName) => {
+    const response = await request(app).post(URL).send(customerRequest({ firstName }));
+    expect(response.status).toBe(422);
+    expectDocumentedResponse('createCustomer', response);
+  });
+
+  it.each(['?city=%00', '?country=%00', '/search?q=a%00b'])('returns 400 for %s', async (query) => {
+    const response = await request(app).get(`${URL}${query}`);
+    expect(response.status).toBe(400);
+  });
+});
+
 describe('GET /customers', () => {
   beforeEach(async () => {
     await createCustomer({ firstName: 'Bea', email: 'bea@example.com', city: 'Dublin' });
@@ -78,6 +105,15 @@ describe('GET /customers', () => {
     expectDocumentedResponse('listCustomers', response);
     expect(names(response.body.data)).toEqual(['Cal']);
     expect(response.body.pagination).toEqual({ page: 2, limit: 2, totalItems: 3, totalPages: 2 });
+  });
+
+  it('reports the total on every page, including one past the end', async () => {
+    const totals: number[] = [];
+    for (const query of [{ limit: 2 }, { limit: 2, page: 2 }, { limit: 3 }, { page: 9 }]) {
+      const response = await request(app).get(URL).query(query);
+      totals.push(response.body.pagination.totalItems);
+    }
+    expect(totals).toEqual([3, 3, 3, 3]);
   });
 
   it('filters by status and city', async () => {

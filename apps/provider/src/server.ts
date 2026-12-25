@@ -7,7 +7,7 @@ const env = loadEnv();
 const logger = createLogger(env.LOG_LEVEL);
 const prisma = createPrismaClient(env.DATABASE_URL);
 
-const server = createApp({ prisma, logger }).listen(env.PORT, (error) => {
+const server = createApp({ prisma, logger }).listen(env.PORT, env.HOST, (error) => {
   if (error) {
     logger.fatal({ err: error }, 'Could not start the server');
     process.exit(1);
