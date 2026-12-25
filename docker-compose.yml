@@ -1,0 +1,67 @@
+# docker compose up --build                 provider and PostgreSQL
+# docker compose run --rm consumer          run the consumer against the provider
+# docker compose --profile broker up -d     Pact Broker at http://localhost:9292
+name: api-contract-testing-demo
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: customers
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: customers
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U customers']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  provider:
+    build:
+      context: .
+      target: provider
+    environment:
+      DATABASE_URL: postgresql://customers:${POSTGRES_PASSWORD}@postgres:5432/customers
+      LOG_LEVEL: info
+    ports:
+      - '127.0.0.1:3000:3000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  consumer:
+    profiles: [consumer]
+    build:
+      context: .
+      target: consumer
+    environment:
+      PROVIDER_BASE_URL: http://provider:3000
+    depends_on:
+      provider:
+        condition: service_healthy
+
+  # For local demonstrations: SQLite storage and no authentication, reachable from this
+  # computer only. Use PostgreSQL and authentication for a shared broker.
+  pact-broker:
+    profiles: [broker]
+    image: pactfoundation/pact-broker:latest
+    environment:
+      PACT_BROKER_DATABASE_URL: sqlite:////var/lib/pact/pact_broker.sqlite3
+    tmpfs:
+      - /var/lib/pact:mode=1777
+    ports:
+      - '127.0.0.1:9292:9292'
+
+volumes:
+  postgres-data:

@@ -1,0 +1,100 @@
+name: Contract testing
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contract-testing-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract-testing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Pact Broker steps are skipped when the secret is absent, e.g. on pull requests from forks.
+      PACT_BROKER_BASE_URL: ${{ secrets.PACT_BROKER_BASE_URL }}
+      PACT_BROKER_TOKEN: ${{ secrets.PACT_BROKER_TOKEN }}
+      CONSUMER_VERSION: ${{ github.event.pull_request.head.sha || github.sha }}
+      PROVIDER_VERSION: ${{ github.event.pull_request.head.sha || github.sha }}
+      GIT_BRANCH: ${{ github.head_ref || github.ref_name }}
+
+    steps:
+      - name: Check out source code
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Compile TypeScript
+        run: npm run build && npm run typecheck
+
+      - name: Lint and check formatting
+        run: npm run lint && npm run format:check
+
+      - name: Check the generated PostgreSQL schema
+        run: npm run db:check-postgres
+
+      - name: Unit tests
+        run: npm run test:unit
+
+      - name: Integration tests
+        run: npm run test:integration
+
+      - name: Consumer contract tests (generate the contract)
+        run: npm run test:consumer
+
+      - name: Check that the committed contract is current
+        run: git diff --exit-code -- contracts/pacts
+
+      - name: Publish the contract
+        if: env.PACT_BROKER_BASE_URL != ''
+        run: npm run pact:publish
+
+      - name: Run the consumer against the started provider
+        env:
+          DATABASE_URL: file:./ci.db
+        run: |
+          npm start > provider.log 2>&1 &
+          curl --silent --fail --retry 30 --retry-connrefused --retry-delay 1 http://localhost:3000/health
+          npm run start:consumer
+
+      - name: Provider contract tests
+        run: npm run test:provider
+
+      # Uses the broker's contracts and publishes the results when a broker is configured.
+      - name: Verify the provider and publish the results
+        run: npm run pact:verify
+
+      - name: Validate OpenAPI
+        run: npm run validate:openapi
+
+      - name: API compatibility
+        run: npm run test:compatibility && npm run check:compatibility
+
+      # This demo deploys nothing. In a real pipeline a deployment and
+      # `npm run pact:record-deployment -- provider` would follow this step.
+      - name: Can the provider be deployed?
+        if: env.PACT_BROKER_BASE_URL != '' && github.ref == 'refs/heads/main'
+        run: npm run pact:can-i-deploy -- provider
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            reports/
+            contracts/pacts/
+            provider.log

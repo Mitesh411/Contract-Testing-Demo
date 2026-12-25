@@ -1,0 +1,30 @@
+// Generated from ../schema.prisma by `npm run db:sync-postgres`. Do not edit.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Customer {
+  id          String   @id @default(uuid())
+  firstName   String
+  lastName    String
+  // Stored lower-cased, so the unique index is effectively case-insensitive.
+  email       String   @unique
+  phoneNumber String
+  companyName String?
+  address     String?
+  city        String?
+  country     String?
+  // SQLite has no enums; allowed values are enforced by docs/openapi.yaml.
+  status      String   @default("ACTIVE")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status])
+  @@index([createdAt])
+}

@@ -1,0 +1,30 @@
+{
+  "name": "provider",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Customer Management API (contract provider)",
+  "main": "dist/server.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "predev": "npm run db:migrate && npm run db:seed",
+    "dev": "tsx watch src/server.ts",
+    "start": "node dist/server.js",
+    "prestart": "npm run db:migrate",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy",
+    "db:seed": "tsx prisma/seed.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.3",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "express": "^5.3.0",
+    "helmet": "^9.0.0",
+    "pino": "^10.4.0",
+    "pino-http": "^11.0.0",
+    "prisma": "^6.19.3",
+    "swagger-ui-express": "^5.0.1",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  }
+}

@@ -1,0 +1,700 @@
+openapi: 3.0.3
+info:
+  title: Customer Management API
+  version: 1.0.0
+  description: |
+    REST API for managing customers.
+
+    This file is the **single source of truth** for the API. The provider compiles its request
+    validators from it at start-up, its TypeScript models are generated from it, and the
+    integration tests validate every live response against it.
+
+    **Status code conventions**
+
+    - `400`: the request could not be interpreted (bad UUID, bad query parameter, malformed JSON).
+    - `422`: the JSON body was understood but breaks a validation rule.
+    - `409`: the email address already belongs to another customer.
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+servers:
+  - url: http://localhost:3000
+    description: Local development
+  - url: http://localhost:3001
+    description: Local test environment
+tags:
+  - name: Customers
+    description: Create, read, update, delete and search customers
+  - name: System
+    description: Operational endpoints
+security: []
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      operationId: getHealth
+      summary: Health check
+      description: Reports whether the API can reach its database.
+      responses:
+        '200':
+          description: The API is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                success: true
+                data:
+                  status: UP
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/customers:
+    get:
+      tags: [Customers]
+      operationId: listCustomers
+      summary: Get all customers
+      description: Returns one page of customers, optionally filtered and sorted.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/SortBy'
+        - $ref: '#/components/parameters/SortOrder'
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/City'
+        - $ref: '#/components/parameters/Country'
+      responses:
+        '200':
+          $ref: '#/components/responses/CustomerPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [Customers]
+      operationId: createCustomer
+      summary: Create customer
+      description: |
+        Creates a customer. Email addresses are stored in lower case and must be unique.
+        `status` defaults to `ACTIVE`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCustomerRequest'
+            examples:
+              allFields:
+                summary: All fields
+                value:
+                  firstName: Asha
+                  lastName: Rao
+                  email: asha.rao@example.com
+                  phoneNumber: '+91 98765 43210'
+                  companyName: Example Industries
+                  address: 12 Residency Road
+                  city: Bengaluru
+                  country: India
+                  status: ACTIVE
+              mandatoryFieldsOnly:
+                summary: Mandatory fields only
+                value:
+                  firstName: Asha
+                  lastName: Rao
+                  email: asha.rao@example.com
+                  phoneNumber: '+91 98765 43210'
+      responses:
+        '201':
+          description: Customer created
+          headers:
+            Location:
+              description: Path of the new customer
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerResponse'
+              examples:
+                customer:
+                  $ref: '#/components/examples/CustomerResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/customers/search:
+    get:
+      tags: [Customers]
+      operationId: searchCustomers
+      summary: Search customers
+      description: |
+        Case-insensitive "contains" search over first name, last name, email and company name.
+        Can be combined with the same filters, sorting and pagination as the list endpoint.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Search text
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+          example: rao
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/SortBy'
+        - $ref: '#/components/parameters/SortOrder'
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/City'
+        - $ref: '#/components/parameters/Country'
+      responses:
+        '200':
+          $ref: '#/components/responses/CustomerPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/customers/{id}:
+    parameters:
+      - $ref: '#/components/parameters/CustomerId'
+    get:
+      tags: [Customers]
+      operationId: getCustomer
+      summary: Get customer by ID
+      responses:
+        '200':
+          $ref: '#/components/responses/Customer'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    put:
+      tags: [Customers]
+      operationId: replaceCustomer
+      summary: Update customer
+      description: Replaces the whole customer. Optional fields that are left out are cleared.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceCustomerRequest'
+            example:
+              firstName: Asha
+              lastName: Rao
+              email: asha.rao@example.com
+              phoneNumber: '+91 98765 43210'
+              city: Mumbai
+              country: India
+              status: ACTIVE
+      responses:
+        '200':
+          $ref: '#/components/responses/Customer'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    patch:
+      tags: [Customers]
+      operationId: updateCustomer
+      summary: Partially update customer
+      description: Changes only the supplied fields. Send `null` to clear an optional field.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCustomerRequest'
+            example:
+              status: INACTIVE
+      responses:
+        '200':
+          $ref: '#/components/responses/Customer'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    delete:
+      tags: [Customers]
+      operationId: deleteCustomer
+      summary: Delete customer
+      responses:
+        '204':
+          description: Customer deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  parameters:
+    CustomerId:
+      name: id
+      in: path
+      required: true
+      description: Customer identifier
+      schema:
+        type: string
+        format: uuid
+      example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+    Page:
+      name: page
+      in: query
+      description: Page number, starting at 1
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100000
+        default: 1
+    Limit:
+      name: limit
+      in: query
+      description: Customers per page
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    SortBy:
+      name: sortBy
+      in: query
+      description: Field to sort by
+      schema:
+        type: string
+        enum: [firstName, lastName, email, createdAt, updatedAt]
+        default: createdAt
+    SortOrder:
+      name: sortOrder
+      in: query
+      description: Sort direction
+      schema:
+        type: string
+        enum: [asc, desc]
+        default: desc
+    Status:
+      name: status
+      in: query
+      description: Only customers with this status
+      schema:
+        $ref: '#/components/schemas/CustomerStatus'
+    City:
+      name: city
+      in: query
+      description: Only customers in this city (exact match)
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 100
+    Country:
+      name: country
+      in: query
+      description: Only customers in this country (exact match)
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 100
+
+  schemas:
+    CustomerStatus:
+      type: string
+      description: Lifecycle status of a customer
+      enum: [ACTIVE, INACTIVE]
+
+    Name:
+      type: string
+      minLength: 1
+      maxLength: 100
+      pattern: '\S'
+    Email:
+      type: string
+      format: email
+      maxLength: 254
+    PhoneNumber:
+      type: string
+      description: Digits with an optional leading + and common separators
+      minLength: 7
+      maxLength: 20
+      pattern: '^\+?[0-9][0-9 ()-]*$'
+    OptionalText:
+      type: string
+      nullable: true
+      minLength: 1
+      maxLength: 200
+
+    CreateCustomerRequest:
+      type: object
+      additionalProperties: false
+      required: [firstName, lastName, email, phoneNumber]
+      properties:
+        firstName:
+          $ref: '#/components/schemas/Name'
+        lastName:
+          $ref: '#/components/schemas/Name'
+        email:
+          $ref: '#/components/schemas/Email'
+        phoneNumber:
+          $ref: '#/components/schemas/PhoneNumber'
+        companyName:
+          $ref: '#/components/schemas/OptionalText'
+        address:
+          $ref: '#/components/schemas/OptionalText'
+        city:
+          $ref: '#/components/schemas/OptionalText'
+        country:
+          $ref: '#/components/schemas/OptionalText'
+        status:
+          $ref: '#/components/schemas/CustomerStatus'
+
+    ReplaceCustomerRequest:
+      type: object
+      additionalProperties: false
+      required: [firstName, lastName, email, phoneNumber, status]
+      properties:
+        firstName:
+          $ref: '#/components/schemas/Name'
+        lastName:
+          $ref: '#/components/schemas/Name'
+        email:
+          $ref: '#/components/schemas/Email'
+        phoneNumber:
+          $ref: '#/components/schemas/PhoneNumber'
+        companyName:
+          $ref: '#/components/schemas/OptionalText'
+        address:
+          $ref: '#/components/schemas/OptionalText'
+        city:
+          $ref: '#/components/schemas/OptionalText'
+        country:
+          $ref: '#/components/schemas/OptionalText'
+        status:
+          $ref: '#/components/schemas/CustomerStatus'
+
+    UpdateCustomerRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        firstName:
+          $ref: '#/components/schemas/Name'
+        lastName:
+          $ref: '#/components/schemas/Name'
+        email:
+          $ref: '#/components/schemas/Email'
+        phoneNumber:
+          $ref: '#/components/schemas/PhoneNumber'
+        companyName:
+          $ref: '#/components/schemas/OptionalText'
+        address:
+          $ref: '#/components/schemas/OptionalText'
+        city:
+          $ref: '#/components/schemas/OptionalText'
+        country:
+          $ref: '#/components/schemas/OptionalText'
+        status:
+          $ref: '#/components/schemas/CustomerStatus'
+
+    Customer:
+      type: object
+      required:
+        - id
+        - firstName
+        - lastName
+        - email
+        - phoneNumber
+        - companyName
+        - address
+        - city
+        - country
+        - status
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+          format: email
+        phoneNumber:
+          type: string
+        companyName:
+          type: string
+          nullable: true
+        address:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+        country:
+          type: string
+          nullable: true
+        status:
+          $ref: '#/components/schemas/CustomerStatus'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    Pagination:
+      type: object
+      required: [page, limit, totalItems, totalPages]
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        limit:
+          type: integer
+          minimum: 1
+        totalItems:
+          type: integer
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+
+    CustomerResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        data:
+          $ref: '#/components/schemas/Customer'
+
+    CustomerPageResponse:
+      type: object
+      required: [success, data, pagination]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Customer'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+
+    HealthResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        data:
+          type: object
+          required: [status]
+          properties:
+            status:
+              type: string
+              enum: [UP]
+
+    ErrorDetail:
+      type: object
+      required: [field, message]
+      properties:
+        field:
+          type: string
+          description: Name of the invalid field or parameter; empty when the whole input is invalid
+        message:
+          type: string
+
+    ErrorResponse:
+      type: object
+      description: Common structure of every error returned by the API
+      required: [success, error, timestamp, path]
+      properties:
+        success:
+          type: boolean
+          enum: [false]
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code:
+              type: string
+              description: Stable, machine-readable error code
+              enum:
+                - INVALID_REQUEST
+                - VALIDATION_ERROR
+                - CUSTOMER_NOT_FOUND
+                - ROUTE_NOT_FOUND
+                - EMAIL_ALREADY_EXISTS
+                - INTERNAL_SERVER_ERROR
+            message:
+              type: string
+            details:
+              type: array
+              items:
+                $ref: '#/components/schemas/ErrorDetail'
+        timestamp:
+          type: string
+          format: date-time
+        path:
+          type: string
+
+  examples:
+    CustomerResponse:
+      value:
+        success: true
+        data:
+          id: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+          firstName: Asha
+          lastName: Rao
+          email: asha.rao@example.com
+          phoneNumber: '+91 98765 43210'
+          companyName: Example Industries
+          address: 12 Residency Road
+          city: Bengaluru
+          country: India
+          status: ACTIVE
+          createdAt: '2026-01-01T10:00:00.000Z'
+          updatedAt: '2026-01-01T10:00:00.000Z'
+
+  responses:
+    Customer:
+      description: The customer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CustomerResponse'
+          examples:
+            customer:
+              $ref: '#/components/examples/CustomerResponse'
+    CustomerPage:
+      description: One page of customers
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CustomerPageResponse'
+          example:
+            success: true
+            data:
+              - id: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+                firstName: Asha
+                lastName: Rao
+                email: asha.rao@example.com
+                phoneNumber: '+91 98765 43210'
+                companyName: null
+                address: null
+                city: Bengaluru
+                country: India
+                status: ACTIVE
+                createdAt: '2026-01-01T10:00:00.000Z'
+                updatedAt: '2026-01-01T10:00:00.000Z'
+            pagination:
+              page: 1
+              limit: 20
+              totalItems: 1
+              totalPages: 1
+    BadRequest:
+      description: The request could not be interpreted
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error:
+              code: INVALID_REQUEST
+              message: Request parameters are invalid
+              details:
+                - field: id
+                  message: must match format "uuid"
+            timestamp: '2026-01-01T10:00:00.000Z'
+            path: /api/v1/customers/123
+    NotFound:
+      description: The customer does not exist
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error:
+              code: CUSTOMER_NOT_FOUND
+              message: Customer not found
+              details: []
+            timestamp: '2026-01-01T10:00:00.000Z'
+            path: /api/v1/customers/7c9e6679-7425-40de-944b-e07fc1f90ae7
+    Conflict:
+      description: Another customer already uses this email address
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error:
+              code: EMAIL_ALREADY_EXISTS
+              message: A customer with this email already exists
+              details:
+                - field: email
+                  message: must be unique
+            timestamp: '2026-01-01T10:00:00.000Z'
+            path: /api/v1/customers
+    UnprocessableEntity:
+      description: The request body breaks a validation rule
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error:
+              code: VALIDATION_ERROR
+              message: Request body is invalid
+              details:
+                - field: lastName
+                  message: is required
+                - field: email
+                  message: must match format "email"
+            timestamp: '2026-01-01T10:00:00.000Z'
+            path: /api/v1/customers
+    InternalServerError:
+      description: Unexpected server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error:
+              code: INTERNAL_SERVER_ERROR
+              message: An unexpected error occurred
+              details: []
+            timestamp: '2026-01-01T10:00:00.000Z'
+            path: /api/v1/customers

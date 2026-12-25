@@ -1,0 +1,76 @@
+{
+  "name": "api-contract-testing-demo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Consumer-driven contract testing demo: Node.js, TypeScript, Pact JS, OpenAPI, Prisma",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "postinstall": "npm run db:generate",
+    "build": "npm run build -w provider && npm run build -w consumer",
+    "dev": "npm run dev -w provider",
+    "start": "npm run start -w provider",
+    "start:consumer": "npm run start -w consumer",
+    "db:generate": "npm run db:generate -w provider",
+    "db:migrate": "npm run db:migrate -w provider",
+    "db:seed": "npm run db:seed -w provider",
+    "db:sync-postgres": "tsx scripts/sync-postgres-schema.ts",
+    "db:check-postgres": "tsx scripts/sync-postgres-schema.ts --check",
+    "openapi:types": "openapi-typescript docs/openapi.yaml -o apps/provider/src/models/openapi.generated.ts",
+    "test": "npm run test:unit && npm run test:integration && npm run test:contract && npm run test:compatibility",
+    "test:unit": "jest --selectProjects unit",
+    "test:integration": "jest --selectProjects integration",
+    "test:consumer": "jest --selectProjects consumer-contract",
+    "test:provider": "jest --selectProjects provider-contract",
+    "test:contract": "npm run test:consumer && npm run test:provider",
+    "test:compatibility": "jest --selectProjects compatibility",
+    "pact:verify": "tsx scripts/verify-provider.ts",
+    "pact:publish": "tsx scripts/pact-broker.ts publish",
+    "pact:can-i-deploy": "tsx scripts/pact-broker.ts can-i-deploy",
+    "pact:record-deployment": "tsx scripts/pact-broker.ts record-deployment",
+    "validate:openapi": "tsx scripts/validate-openapi.ts",
+    "check:compatibility": "tsx scripts/check-compatibility.ts",
+    "demo:success": "tsx scripts/demo.ts success",
+    "demo:mismatch": "tsx scripts/demo.ts mismatch",
+    "demo:breaking-change": "tsx scripts/demo.ts breaking-change",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@apidevtools/swagger-parser": "^13.1.0",
+    "@eslint/js": "^10.0.1",
+    "@oasdiff/oasdiff": "^1.46.0",
+    "@pact-foundation/pact": "^17.1.6",
+    "@pact-foundation/pact-cli": "^19.0.1",
+    "@types/express": "^5.0.6",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.20.8",
+    "@types/supertest": "^7.2.1",
+    "@types/swagger-ui-express": "^4.1.8",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "jest": "~30.4.2",
+    "jest-html-reporter": "^4.4.3",
+    "openapi-types": "^13.1.1",
+    "openapi-typescript": "^7.13.0",
+    "prettier": "^3.10.3",
+    "supertest": "^7.3.2",
+    "ts-jest": "^29.4.15",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.77.0"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "deepmerge-ts": "^8.0.3",
+      "effect": "^3.22.6"
+    }
+  }
+}

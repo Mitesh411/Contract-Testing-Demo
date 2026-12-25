@@ -1,0 +1,7 @@
+node_modules/
+dist/
+reports/
+package-lock.json
+*.generated.ts
+contracts/pacts/
+contracts/openapi-baseline/
