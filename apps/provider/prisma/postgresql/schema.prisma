@@ -25,6 +25,17 @@ model Customer {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  @@index([status])
+  // Filters. createdAt is included because it is the default sort order.
+  @@index([status, createdAt])
+  @@index([city, createdAt])
+  @@index([country, createdAt])
+  // Sort orders. The unique constraint already provides an index on email.
+  @@index([firstName])
+  @@index([lastName])
   @@index([createdAt])
+  @@index([updatedAt])
+  @@index([firstName(ops: raw("gin_trgm_ops"))], type: Gin, map: "Customer_firstName_trgm_idx")
+  @@index([lastName(ops: raw("gin_trgm_ops"))], type: Gin, map: "Customer_lastName_trgm_idx")
+  @@index([email(ops: raw("gin_trgm_ops"))], type: Gin, map: "Customer_email_trgm_idx")
+  @@index([companyName(ops: raw("gin_trgm_ops"))], type: Gin, map: "Customer_companyName_trgm_idx")
 }

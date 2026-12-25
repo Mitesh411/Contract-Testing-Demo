@@ -7,6 +7,7 @@ import type {
   UpdateCustomerRequest,
 } from '../models/customer';
 import { EmailAlreadyExistsError } from '../models/errors';
+import { ConcurrencyLimiter } from '../utils/concurrency-limiter';
 
 /** A complete set of writable fields. Optional ones are explicitly null when absent. */
 export type CustomerData = Required<ReplaceCustomerRequest>;
@@ -26,7 +27,12 @@ export interface CustomerRepository {
 
 const SEARCH_FIELDS = ['firstName', 'lastName', 'email', 'companyName'] as const;
 
+/** Fewer than the connections in Prisma's pool, so searches always leave some for other requests. */
+const MAX_PARALLEL_SEARCHES = 2;
+
 export class PrismaCustomerRepository implements CustomerRepository {
+  private readonly searches = new ConcurrencyLimiter(MAX_PARALLEL_SEARCHES);
+
   constructor(private readonly prisma: PrismaClient) {}
 
   async findMany(query: CustomerListQuery, searchText?: string) {
@@ -39,17 +45,23 @@ export class PrismaCustomerRepository implements CustomerRepository {
         OR: SEARCH_FIELDS.map((field) => ({ [field]: containsIgnoringCase(searchText) })),
       }),
     };
-    const [rows, totalItems] = await this.prisma.$transaction([
-      this.prisma.customer.findMany({
+    const skip = (page - 1) * limit;
+    const readPage = async () => {
+      const rows = await this.prisma.customer.findMany({
         where,
         // The id breaks ties, so a customer never appears on two pages.
         orderBy: [{ [sortBy]: sortOrder }, { id: 'asc' }],
-        skip: (page - 1) * limit,
+        skip,
         take: limit,
-      }),
-      this.prisma.customer.count({ where }),
-    ]);
-    return { customers: rows.map(toCustomer), totalItems };
+      });
+      // A page that is not full is the last one, so the total is known without a second query.
+      const isLastPage = rows.length < limit && (rows.length > 0 || page === 1);
+      const totalItems = isLastPage
+        ? skip + rows.length
+        : await this.prisma.customer.count({ where });
+      return { customers: rows.map(toCustomer), totalItems };
+    };
+    return searchText ? this.searches.run(readPage) : readPage();
   }
 
   async findById(id: string) {

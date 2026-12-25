@@ -18,8 +18,8 @@ jobs:
     timeout-minutes: 20
     env:
       # Pact Broker steps are skipped when the secret is absent, e.g. on pull requests from forks.
+      # The token is not set here: only the steps that contact the broker may see it.
       PACT_BROKER_BASE_URL: ${{ secrets.PACT_BROKER_BASE_URL }}
-      PACT_BROKER_TOKEN: ${{ secrets.PACT_BROKER_TOKEN }}
       CONSUMER_VERSION: ${{ github.event.pull_request.head.sha || github.sha }}
       PROVIDER_VERSION: ${{ github.event.pull_request.head.sha || github.sha }}
       GIT_BRANCH: ${{ github.head_ref || github.ref_name }}
@@ -27,6 +27,10 @@ jobs:
     steps:
       - name: Check out source code
         uses: actions/checkout@v5
+        with:
+          # By default a pull request checks out a temporary merge commit. Check out the commit
+          # that the results are published under, so the broker never vouches for other code.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v5
@@ -60,6 +64,8 @@ jobs:
 
       - name: Publish the contract
         if: env.PACT_BROKER_BASE_URL != ''
+        env:
+          PACT_BROKER_TOKEN: ${{ secrets.PACT_BROKER_TOKEN }}
         run: npm run pact:publish
 
       - name: Run the consumer against the started provider
@@ -75,6 +81,8 @@ jobs:
 
       # Uses the broker's contracts and publishes the results when a broker is configured.
       - name: Verify the provider and publish the results
+        env:
+          PACT_BROKER_TOKEN: ${{ secrets.PACT_BROKER_TOKEN }}
         run: npm run pact:verify
 
       - name: Validate OpenAPI
@@ -87,6 +95,8 @@ jobs:
       # `npm run pact:record-deployment -- provider` would follow this step.
       - name: Can the provider be deployed?
         if: env.PACT_BROKER_BASE_URL != '' && github.ref == 'refs/heads/main'
+        env:
+          PACT_BROKER_TOKEN: ${{ secrets.PACT_BROKER_TOKEN }}
         run: npm run pact:can-i-deploy -- provider
 
       - name: Upload reports

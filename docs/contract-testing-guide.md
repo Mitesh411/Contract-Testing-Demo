@@ -64,6 +64,11 @@ interaction. Every state empties the table before and after, so order does not m
 | 422  | The JSON body was understood but breaks a validation rule                     |
 | 500  | Unexpected failure; the cause is logged and not returned                      |
 
+Text that contains the null character or an unpaired Unicode surrogate is rejected with 400 in a
+parameter and 422 in a body, because databases cannot store it. This is checked in one place,
+[unstorable-text.ts](../apps/provider/src/validators/unstorable-text.ts), and not as a pattern in
+the OpenAPI schemas: adding a pattern to a published field counts as a breaking change.
+
 ## Compatibility rules
 
 [oasdiff](https://github.com/oasdiff/oasdiff) finds the differences and decides whether a release

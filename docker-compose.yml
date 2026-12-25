@@ -18,7 +18,21 @@ services:
       timeout: 3s
       retries: 20
 
+  # Applies pending migrations, then exits. The provider starts only if this succeeds.
+  migrate:
+    image: api-contract-testing-demo-provider
+    build:
+      context: .
+      target: provider
+    command: ['npm', 'run', 'db:migrate']
+    environment:
+      DATABASE_URL: postgresql://customers:${POSTGRES_PASSWORD}@postgres:5432/customers
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   provider:
+    image: api-contract-testing-demo-provider
     build:
       context: .
       target: provider
@@ -28,8 +42,8 @@ services:
     ports:
       - '127.0.0.1:3000:3000'
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test:
         - CMD

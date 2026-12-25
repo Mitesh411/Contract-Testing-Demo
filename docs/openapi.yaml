@@ -14,6 +14,8 @@ info:
     - `400`: the request could not be interpreted (bad UUID, bad query parameter, malformed JSON).
     - `422`: the JSON body was understood but breaks a validation rule.
     - `409`: the email address already belongs to another customer.
+
+    Text may not contain the null character or unpaired Unicode surrogates.
   license:
     name: MIT
     url: https://opensource.org/licenses/MIT

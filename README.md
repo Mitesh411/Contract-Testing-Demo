@@ -115,6 +115,9 @@ Prisma generates its client for one kind of database, so switching takes three s
 2. Run `npm run db:generate`.
 3. Run `npm run db:migrate`.
 
+The migrations enable the `pg_trgm` extension, which is included with PostgreSQL 13 and later. The
+owner of the database may enable it.
+
 The tests always use SQLite. Comment out `DB_PROVIDER` and run `npm run db:generate` again before
 running them.
 
@@ -127,6 +130,14 @@ docker compose up --build -d        # provider and PostgreSQL
 docker compose run --rm consumer    # run the consumer against it
 docker compose down                 # stop; add --volumes to delete the data
 ```
+
+Compose runs three steps in order: PostgreSQL starts, the `migrate` service applies pending
+migrations and exits, and then the provider starts. When the provider is stopped, it finishes the
+requests in progress first.
+
+Outside Compose, the image does not migrate the database by itself. Run
+`docker run --rm -e DATABASE_URL=... api-contract-testing-demo-provider npm run db:migrate` before
+starting a new version.
 
 ## Pact Broker
 
@@ -154,8 +165,20 @@ For a hosted broker, set `PACT_BROKER_TOKEN` as well. In GitHub Actions, add
 `PACT_BROKER_BASE_URL` and `PACT_BROKER_TOKEN` as repository secrets; the broker steps are skipped
 while they are missing.
 
+## Search and performance
+
+- Filters and sort orders are indexed on both databases.
+- On PostgreSQL, searches of three or more characters use trigram indexes. SQLite has no equivalent
+  and reads the whole table, which is fine for demo data.
+- Each provider process runs at most two searches at a time and queues the rest, so searches cannot
+  hold up other requests. Searches that match most customers remain slow on large tables, because
+  the total has to be counted.
+
 ## Scope
 
-- The API has no authentication. Add it before exposing the provider to a network.
+- The [audit report](CODE_REVIEW_AUDIT_REPORT.md) lists the known issues and what has been fixed.
+
+- The API has no authentication. It therefore listens on `127.0.0.1` only, both locally and through
+  Docker Compose. Add authentication before you set `HOST=0.0.0.0` or publish the port more widely.
 - `npm run check:compatibility` compares documents. Integration tests are what prove that the
   running API matches its document.

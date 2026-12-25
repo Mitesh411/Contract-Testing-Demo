@@ -17,7 +17,9 @@ COPY apps apps
 RUN DB_PROVIDER=postgresql npm run db:generate && npm run build
 
 FROM base AS provider
-ENV NODE_ENV=production DB_PROVIDER=postgresql
+# Inside a container the port must be open to the container network. What is reachable from
+# outside is decided when the port is published; docker-compose.yml limits it to this computer.
+ENV NODE_ENV=production DB_PROVIDER=postgresql HOST=0.0.0.0
 RUN npm ci --omit=dev --ignore-scripts --workspace provider \
   && npm rebuild @prisma/engines
 COPY apps/provider/prisma apps/provider/prisma
@@ -28,8 +30,9 @@ COPY --from=build /app/apps/provider/dist apps/provider/dist
 USER node
 WORKDIR /app/apps/provider
 EXPOSE 3000
-# `npm start` applies pending migrations first.
-CMD ["npm", "start"]
+# Node runs directly, not through npm, so that it receives the stop signal and can finish
+# requests in progress. Apply migrations first: `docker run <image> npm run db:migrate`.
+CMD ["node", "dist/server.js"]
 
 FROM base AS consumer
 ENV NODE_ENV=production
